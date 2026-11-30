@@ -149,6 +149,21 @@ describe('read-only mcporter CLI', () => {
         );
         return;
       }
+      if (req.url?.startsWith('/v1.0/me/chats')) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            value: [
+              {
+                id: 'chat-1',
+                chatType: 'oneOnOne',
+                lastUpdatedDateTime: '2026-11-30T10:00:00Z',
+              },
+            ],
+          })
+        );
+        return;
+      }
       res.writeHead(404, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: { code: 'NotFound', message: req.url } }));
     });
@@ -171,6 +186,15 @@ describe('read-only mcporter CLI', () => {
       const parsed = JSON.parse(stdout);
       expect(parsed.value).toHaveLength(1);
       expect(parsed.value[0].subject).toBe('Test seminar reminder');
+
+      const chatsRes = await execFileAsync(
+        'node',
+        [CLI_BUNDLE, 'list-chats', '--top', '5', '-o', 'json'],
+        { env, timeout: 20_000 }
+      );
+      const chatsParsed = JSON.parse(chatsRes.stdout);
+      expect(chatsParsed.value).toHaveLength(1);
+      expect(chatsParsed.value[0].id).toBe('chat-1');
     } finally {
       server.close();
       rmSync(stateDir, { recursive: true, force: true });

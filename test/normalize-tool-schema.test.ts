@@ -720,4 +720,41 @@ describe('tidyToolJsonSchema', () => {
     tidyToolJsonSchema(node);
     expect(node).toEqual({ anyOf: [{ type: 'string', pattern: 'x' }, { type: 'null' }] });
   });
+
+  it('folds numeric allOf intersections into a single typed schema', () => {
+    const node: Record<string, unknown> = {
+      description: 'Page size (Graph $top).',
+      allOf: [
+        {
+          allOf: [
+            { description: 'Show only the first n items', minimum: 0, type: 'integer' },
+            { maximum: 50, type: 'number' },
+          ],
+        },
+      ],
+    };
+    tidyToolJsonSchema(node);
+    expect(node).toEqual({
+      description: 'Page size (Graph $top).',
+      type: 'integer',
+      minimum: 0,
+      maximum: 50,
+    });
+  });
+
+  it('leaves non-numeric multi-branch allOf alone', () => {
+    const node: Record<string, unknown> = {
+      allOf: [
+        { type: 'string', minLength: 1 },
+        { type: 'string', maxLength: 10 },
+      ],
+    };
+    tidyToolJsonSchema(node);
+    expect(node).toEqual({
+      allOf: [
+        { type: 'string', minLength: 1 },
+        { type: 'string', maxLength: 10 },
+      ],
+    });
+  });
 });

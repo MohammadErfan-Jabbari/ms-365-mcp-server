@@ -189,6 +189,15 @@ export function tidyToolJsonSchema(node: unknown): void {
         if (!(key in record)) record[key] = value;
       }
     }
+  } else if (Array.isArray(allOf) && allOf.length >= 2 && allOf.every(isNumericAllOfBranch)) {
+    const merged = mergeNumericAllOfBranches(allOf);
+    const clashes = Object.keys(merged).filter((key) => key !== 'description' && key in record);
+    if (clashes.length === 0) {
+      delete record.allOf;
+      for (const [key, value] of Object.entries(merged)) {
+        if (!(key in record)) record[key] = value;
+      }
+    }
   }
 
   const anyOf = record.anyOf;
@@ -222,6 +231,57 @@ export function tidyToolJsonSchema(node: unknown): void {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+const NUMERIC_ALLOF_KEYS = new Set([
+  'type',
+  'minimum',
+  'maximum',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'description',
+]);
+
+function isNumericAllOfBranch(value: unknown): value is Record<string, unknown> {
+  if (!isPlainObject(value)) return false;
+  if (value.type !== 'integer' && value.type !== 'number') return false;
+  return Object.keys(value).every((key) => NUMERIC_ALLOF_KEYS.has(key));
+}
+
+function mergeNumericAllOfBranches(branches: Record<string, unknown>[]): Record<string, unknown> {
+  const merged: Record<string, unknown> = {
+    type: branches.some((b) => b.type === 'integer') ? 'integer' : 'number',
+  };
+  for (const branch of branches) {
+    if (typeof branch.minimum === 'number') {
+      merged.minimum =
+        typeof merged.minimum === 'number'
+          ? Math.max(merged.minimum, branch.minimum)
+          : branch.minimum;
+    }
+    if (typeof branch.maximum === 'number') {
+      merged.maximum =
+        typeof merged.maximum === 'number'
+          ? Math.min(merged.maximum, branch.maximum)
+          : branch.maximum;
+    }
+    if (typeof branch.exclusiveMinimum === 'number') {
+      merged.exclusiveMinimum =
+        typeof merged.exclusiveMinimum === 'number'
+          ? Math.max(merged.exclusiveMinimum, branch.exclusiveMinimum)
+          : branch.exclusiveMinimum;
+    }
+    if (typeof branch.exclusiveMaximum === 'number') {
+      merged.exclusiveMaximum =
+        typeof merged.exclusiveMaximum === 'number'
+          ? Math.min(merged.exclusiveMaximum, branch.exclusiveMaximum)
+          : branch.exclusiveMaximum;
+    }
+    if (typeof branch.description === 'string' && merged.description === undefined) {
+      merged.description = branch.description;
+    }
+  }
+  return merged;
 }
 
 function escapePointer(token: string): string {
