@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Generates the read-only command-line client for ms-365-mcp-server via mcporter.
 #
-# Why: Oikos skills and scripts call a plain one-shot CLI with JSON output rather
-# than speaking MCP directly. Checking in cli/ms365.ts makes tool-surface changes
-# visible in code review while keeping the bundled bin/ms365.mjs reproducible.
+# Why: Callers and agent skills can invoke a plain one-shot CLI with JSON output
+# rather than speaking MCP directly. Checking in cli/ms365.ts makes tool-surface
+# changes visible in code review while keeping the bundled bin/ms365.mjs reproducible.
 #
 # What: Starts scripts/ms365-mcp-stdio against an empty temporary token cache from
 # `/` (so no host or worktree path is embedded) and has pinned mcporter (in
 # cli/package.json) generate cli/ms365.ts and bin/ms365.mjs.
 #
 # How it can fail: Exits non-zero if dist/index.js is not built, cli/node_modules
-# is missing (`npm ci --prefix cli`), or mcporter fails to inspect the stdio server.
+# is missing (`npm ci --prefix cli`), scripts/ms365-mcp-stdio is not executable,
+# or mcporter fails to inspect the stdio server.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

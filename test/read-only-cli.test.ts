@@ -38,6 +38,37 @@ const DEFAULT_READ_ONLY_SCOPES = [
   'People.Read',
 ].join(' ');
 
+function buildCleanEnv(
+  stateDir: string,
+  extra: Record<string, string> = {}
+): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    PATH: `${path.join(REPO_ROOT, 'scripts')}:${process.env.PATH ?? ''}`,
+    MS365_MCP_USE_KEYTAR: '0',
+    MS365_MCP_TOKEN_CACHE_PATH: path.join(stateDir, 'token-cache.json'),
+    MS365_MCP_SELECTED_ACCOUNT_PATH: path.join(stateDir, 'selected-account.json'),
+    MS365_MCP_ALLOWED_SCOPES: DEFAULT_READ_ONLY_SCOPES,
+    ...extra,
+  };
+  for (const key of [
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'ALL_PROXY',
+    'all_proxy',
+    'MS365_MCP_EXPECTED_USERNAME',
+    'MS365_MCP_EXPECTED_HOME_ACCOUNT_ID',
+  ]) {
+    delete env[key];
+  }
+  if (!('MS365_MCP_OAUTH_TOKEN' in extra)) {
+    delete env.MS365_MCP_OAUTH_TOKEN;
+  }
+  return env;
+}
+
 describe('read-only mcporter CLI', () => {
   it('ships gen-cli.sh, ms365-mcp-stdio, and portable generated cli/ms365.ts', () => {
     expect(existsSync(GEN_SCRIPT)).toBe(true);
@@ -45,47 +76,41 @@ describe('read-only mcporter CLI', () => {
     expect(existsSync(CLI_SOURCE)).toBe(true);
 
     const src = readFileSync(CLI_SOURCE, 'utf8');
-    // Must never embed developer home directories or worktree paths in the launcher config
-    expect(src).not.toMatch(/\/home\/[a-zA-Z0-9._-]+\//);
-    expect(src).toContain('"command": "ms365-mcp-stdio"');
-    expect(src).toContain('"cwd": "/"');
+    // Must never embed developer home directories or worktree paths in embeddedServer
+    const embeddedMatch = src.match(/const embeddedServer = (\{[\s\S]*?\}) as const;/);
+    expect(embeddedMatch).not.toBeNull();
+    expect(embeddedMatch![1]).not.toMatch(/\/(home|Users)\/[a-zA-Z0-9._-]+\//);
+    expect(embeddedMatch![1]).toContain('"command": "ms365-mcp-stdio"');
+    expect(embeddedMatch![1]).toContain('"cwd": "/"');
 
-    // Must expose core read tools
-    expect(src).toContain('"list-mail-messages"');
-    expect(src).toContain('"get-calendar-view"');
-    expect(src).toContain('"list-chats"');
-    expect(src).toContain('"list-chat-messages"');
-    expect(src).toContain('"list-joined-teams"');
-    expect(src).toContain('"list-channel-messages"');
+    // Parse all generated tool names and assert core read tools exist and zero write tools exist
+    const toolsMatch = src.match(/const generatorTools = (\[[\s\S]*?\]) as const;/);
+    expect(toolsMatch).not.toBeNull();
+    const tools = JSON.parse(toolsMatch![1]) as Array<{ name: string }>;
+    const names = tools.map((t) => t.name);
 
-    // Must contain zero write/send/delete tools
-    for (const forbidden of [
-      '"send-mail"',
-      '"create-draft-email"',
-      '"delete-mail-message"',
-      '"send-chat-message"',
-      '"send-channel-message"',
-      '"create-calendar-event"',
-      '"delete-calendar-event"',
+    for (const required of [
+      'list-mail-messages',
+      'get-calendar-view',
+      'list-chats',
+      'list-chat-messages',
+      'list-joined-teams',
+      'list-channel-messages',
     ]) {
-      expect(src).not.toContain(forbidden);
+      expect(names).toContain(required);
     }
+
+    const writePattern =
+      /^(send|create|delete|update|move|reply|forward|remove|patch|post|upload|set|add|archive|mark)-/;
+    const mutatingTools = names.filter((n) => writePattern.test(n));
+    expect(mutatingTools).toEqual([]);
   });
 
   it('returns JSON from verify-login and rejects write commands on the bundled CLI', async () => {
     expect(existsSync(CLI_BUNDLE)).toBe(true);
     const stateDir = mkdtempSync(path.join(tmpdir(), 'ms365-cli-test-'));
     try {
-      const env = {
-        ...process.env,
-        PATH: `${path.join(REPO_ROOT, 'scripts')}:${process.env.PATH ?? ''}`,
-        MS365_MCP_USE_KEYTAR: '0',
-        MS365_MCP_TOKEN_CACHE_PATH: path.join(stateDir, 'token-cache.json'),
-        MS365_MCP_SELECTED_ACCOUNT_PATH: path.join(stateDir, 'selected-account.json'),
-        MS365_MCP_ALLOWED_SCOPES: DEFAULT_READ_ONLY_SCOPES,
-      };
-      delete env.MS365_MCP_OAUTH_TOKEN;
-
+      const env = buildCleanEnv(stateDir);
       const { stdout } = await execFileAsync('node', [CLI_BUNDLE, 'verify-login', '-o', 'json'], {
         env,
         timeout: 20_000,
@@ -133,21 +158,10 @@ describe('read-only mcporter CLI', () => {
     const port = typeof address === 'object' && address ? address.port : 0;
 
     try {
-      const env = {
-        ...process.env,
-        PATH: `${path.join(REPO_ROOT, 'scripts')}:${process.env.PATH ?? ''}`,
-        MS365_MCP_USE_KEYTAR: '0',
-        MS365_MCP_TOKEN_CACHE_PATH: path.join(stateDir, 'token-cache.json'),
-        MS365_MCP_SELECTED_ACCOUNT_PATH: path.join(stateDir, 'selected-account.json'),
-        MS365_MCP_ALLOWED_SCOPES: DEFAULT_READ_ONLY_SCOPES,
+      const env = buildCleanEnv(stateDir, {
         MS365_MCP_GRAPH_BASE_URL: `http://127.0.0.1:${port}`,
         MS365_MCP_OAUTH_TOKEN: 'fake-test-token',
-      };
-      // Ensure local mock requests never traverse an HTTP proxy
-      delete env.HTTP_PROXY;
-      delete env.HTTPS_PROXY;
-      delete env.http_proxy;
-      delete env.https_proxy;
+      });
 
       const { stdout } = await execFileAsync(
         'node',

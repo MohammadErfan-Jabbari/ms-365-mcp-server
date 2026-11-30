@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Runs ms-365-mcp-server over stdio in strictly read-only organization mode.
+# Strictly read-only stdio launcher for ms-365-mcp-server.
+#
 # Why: Gives the generated mcporter CLI a single read-only entrypoint that forwards
 # MS365_MCP_* environment settings without baking user-specific values into the fork.
+# What: Runs dist/index.js with --org-mode --read-only plus optional scope and account
+# pinning from MS365_MCP_ALLOWED_SCOPES and MS365_MCP_EXPECTED_USERNAME.
 # How it can fail: Exits non-zero if Node or dist/index.js is missing, or if
 # MS365_MCP_ALLOWED_SCOPES is invalid.
 set -euo pipefail
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+script_path=$(readlink -f "${BASH_SOURCE[0]}")
+repo=$(cd "$(dirname "$script_path")/.." && pwd)
 args=(--org-mode --read-only)
 if [[ -n "${MS365_MCP_ALLOWED_SCOPES:-}" ]]; then
   args+=(--allowed-scopes "$MS365_MCP_ALLOWED_SCOPES")
