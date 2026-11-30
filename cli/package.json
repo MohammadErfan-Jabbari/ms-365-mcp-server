@@ -1,0 +1,9 @@
+{
+  "name": "ms-365-mcp-cli",
+  "private": true,
+  "description": "Pins mcporter to generate a read-only CLI client for ms-365-mcp-server.",
+  "license": "MIT",
+  "devDependencies": {
+    "mcporter": "0.17.1"
+  }
+}

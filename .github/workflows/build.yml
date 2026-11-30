@@ -47,6 +47,12 @@ jobs:
       - name: Build TypeScript
         run: npm run build
 
+      - name: Generate read-only CLI bundle
+        run: npm ci --prefix cli && bash scripts/gen-cli.sh
+
+      - name: Check generated CLI is up to date
+        run: git diff --exit-code cli/ms365.ts
+
       - name: Run tests
         run: npm test
 
