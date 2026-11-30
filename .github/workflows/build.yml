@@ -47,6 +47,9 @@ jobs:
       - name: Build TypeScript
         run: npm run build
 
+      - name: Generate read-only CLI bundle
+        run: npm ci --prefix cli && bash scripts/gen-cli.sh
+
       - name: Run tests
         run: npm test
 

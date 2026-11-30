@@ -61,6 +61,7 @@ export default [
       'dist/**',
       'coverage/**',
       'bin/**',
+      'cli/**',
       'src/generated/**',
       '.venv/**',
     ],
